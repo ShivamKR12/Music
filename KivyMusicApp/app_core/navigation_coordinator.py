@@ -180,7 +180,8 @@ class NavigationCoordinator:
     def on_switch_tabs(self, bar, item, item_icon: str, item_text: str) -> None:
         """Handle tab transitions from the Material 3 Navigation Bar."""
         mapping = {"Home": "home", "Search": "search", "Library": "library"}
-        target = mapping.get(item_text, item_text.lower())
+        icon_mapping = {"home": "home", "magnify": "search", "music-box-multiple": "library"}
+        target = mapping.get(item_text) or icon_mapping.get(item_icon) or item_text.lower()
         app = self.app
         if hasattr(app, "root") and app.root and hasattr(app.root, "ids") and "screen_manager" in app.root.ids:
             app.switch_screen(target)
@@ -190,10 +191,12 @@ class NavigationCoordinator:
         app = self.app
         app.active_tab_name = screen_name
         mapping = {"home": "Home", "search": "Search", "library": "Library"}
+        icon_mapping = {"home": "home", "search": "magnify", "library": "music-box-multiple"}
         target_text = mapping.get(screen_name, screen_name.capitalize())
+        target_icon = icon_mapping.get(screen_name, "")
         if hasattr(app, "root") and app.root and hasattr(app.root, "ids") and "bottom_nav" in app.root.ids:
             nav = app.root.ids.bottom_nav
             for item in nav.children:
-                if hasattr(item, "text") and item.text == target_text:
+                if (hasattr(item, "text") and item.text == target_text) or (hasattr(item, "icon") and item.icon == target_icon):
                     nav.set_active_item(item)
                     return

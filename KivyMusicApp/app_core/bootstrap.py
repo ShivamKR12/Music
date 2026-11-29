@@ -30,70 +30,99 @@ def resolve_and_register_system_fonts():
 
     Resolution priority:
     1. Bundled application fonts: fonts/*.ttf inside app folder (packaged in APK via buildozer.spec)
-    2. Android system fonts: /system/fonts/ (NotoSans-Regular, Roboto-Regular, DroidSansFallback, etc.)
-    3. Windows system fonts: C:\\Windows\\Fonts\\ (segoeui.ttf, arialuni.ttf, arial.ttf)
+    2. Android system fonts: /system/fonts/ (Roboto-Regular, NotoSans-Regular, NotoSansDevanagari-VF, etc.)
+    3. Windows system fonts: C:\\Windows\\Fonts\\ (segoeui.ttf, arial.ttf, Nirmala.ttf)
     4. Linux system fonts: /usr/share/fonts/
     """
     app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    candidates = [
+    default_candidates = [
+        os.path.join(app_dir, "fonts", "Roboto-Regular.ttf"),
+        os.path.join(app_dir, "fonts", "NotoSans-Regular.ttf"),
+    ]
+    unicode_candidates = [
         os.path.join(app_dir, "fonts", "NotoSans-Regular.ttf"),
         os.path.join(app_dir, "fonts", "Roboto-Regular.ttf"),
     ]
 
     if platform == "android":
-        candidates = [
-            "/system/fonts/SECFallback.ttf",
+        default_candidates = [
+            "/system/fonts/Roboto-Regular.ttf",
+            "/system/fonts/NotoSans-Regular.ttf",
+            "/system/fonts/DroidSans.ttf",
+            "/system/fonts/RobotoFlex-Regular.ttf",
+            "/system/fonts/RobotoStatic-Regular.ttf",
+        ] + default_candidates
+        unicode_candidates = [
             "/system/fonts/NotoSansDevanagari-VF.ttf",
             "/system/fonts/NotoSansDevanagari-Regular.ttf",
-            "/system/fonts/DroidSansFallback.ttf",
+            "/system/fonts/NotoSansGurmukhi-VF.ttf",
             "/system/fonts/NotoSansGurmukhi-Regular.ttf",
-            "/system/fonts/NotoSans-Regular.ttf",
+            "/system/fonts/DroidSansFallback.ttf",
             "/system/fonts/Roboto-Regular.ttf",
-        ] + candidates
+        ] + unicode_candidates
     elif platform == "win":
         windir = os.environ.get("WINDIR", "C:\\Windows")
-        candidates.extend([
-            os.path.join(windir, "Fonts", "segoeui.ttf"),
-            os.path.join(windir, "Fonts", "arialuni.ttf"),
-            os.path.join(windir, "Fonts", "arial.ttf"),
-            os.path.join(windir, "Fonts", "calibri.ttf"),
+        fonts_dir = os.path.join(windir, "Fonts")
+        default_candidates.extend([
+            os.path.join(fonts_dir, "segoeui.ttf"),
+            os.path.join(fonts_dir, "arial.ttf"),
+            os.path.join(fonts_dir, "calibri.ttf"),
+        ])
+        unicode_candidates.extend([
+            os.path.join(fonts_dir, "segoeui.ttf"),
+            os.path.join(fonts_dir, "Nirmala.ttf"),
+            os.path.join(fonts_dir, "arialuni.ttf"),
+            os.path.join(fonts_dir, "arial.ttf"),
         ])
     elif platform == "linux":
-        candidates.extend([
+        default_candidates.extend([
             "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
             "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
         ])
+        unicode_candidates.extend([
+            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ])
     elif platform == "macosx":
-        candidates.extend([
+        default_candidates.extend([
             "/System/Library/Fonts/SFNS.ttf",
-            "/Library/Fonts/Arial Unicode.ttf",
             "/System/Library/Fonts/Helvetica.ttc",
         ])
+        unicode_candidates.extend([
+            "/Library/Fonts/Arial Unicode.ttf",
+            "/System/Library/Fonts/SFNS.ttf",
+        ])
 
-    candidates.extend([
-        "/system/fonts/Roboto-Regular.ttf",
-        "/system/fonts/NotoSans-Regular.ttf",
-        os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts", "segoeui.ttf"),
-        os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts", "arial.ttf"),
-    ])
-
-    resolved = None
-    for fp in candidates:
+    resolved_default = None
+    for fp in default_candidates:
         if fp and os.path.exists(fp):
-            resolved = fp
+            resolved_default = fp
             break
 
-    if resolved:
-        try:
-            LabelBase.register(DEFAULT_FONT, fn_regular=resolved)
-            LabelBase.register("Roboto", fn_regular=resolved)
-            LabelBase.register("AppUnicodeFont", fn_regular=resolved)
-            return resolved, "AppUnicodeFont"
-        except Exception as e:
-            kivy_logger.warning("Font: Registration error: %s", e)
+    resolved_unicode = None
+    for fp in unicode_candidates:
+        if fp and os.path.exists(fp):
+            resolved_unicode = fp
+            break
 
-    return None, DEFAULT_FONT
+    if not resolved_unicode and resolved_default:
+        resolved_unicode = resolved_default
+
+    if resolved_default:
+        try:
+            LabelBase.register(DEFAULT_FONT, fn_regular=resolved_default)
+            LabelBase.register("Roboto", fn_regular=resolved_default)
+        except Exception as e:
+            kivy_logger.warning("Font: Registration error for default font: %s", e)
+
+    if resolved_unicode:
+        try:
+            LabelBase.register("AppUnicodeFont", fn_regular=resolved_unicode)
+        except Exception as e:
+            kivy_logger.warning("Font: Registration error for unicode font: %s", e)
+
+    return resolved_default or resolved_unicode, "AppUnicodeFont" if resolved_unicode else DEFAULT_FONT
 
 
 class AppBootstrap:
