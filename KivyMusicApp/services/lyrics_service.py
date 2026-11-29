@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import ssl
 import threading
 import urllib.parse
 import urllib.request
@@ -8,6 +9,46 @@ from kivy.clock import Clock
 from services.logger import get_logger
 
 logger = get_logger("LyricsService")
+
+def _get_ssl_context():
+    """Returns a permissive SSL context for Android/cross-platform HTTPS requests."""
+    try:
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        return ctx
+    except Exception:
+        return None
+
+def _http_get_json(url: str, params: dict = None, headers: dict = None, timeout: float = 6.0):
+    """
+    Robust HTTPS JSON fetcher supporting Android, Windows, and Linux.
+    Prefers requests (with bundled CA certs / fallback verify=False) and falls back
+    to urllib.request with a permissive SSL context so Android builds never fail on SSL verification.
+    """
+    headers = headers or {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) KivyMusicApp/2.0"}
+    try:
+        import requests
+        import urllib3
+        urllib3.disable_warnings()
+        resp = requests.get(url, params=params, headers=headers, timeout=timeout, verify=False)
+        if resp.status_code == 200:
+            return resp.json()
+    except Exception as req_exc:
+        logger.debug("requests fetch skipped/failed (%s): %s", url, req_exc)
+
+    try:
+        full_url = url
+        if params:
+            full_url = url + ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
+        req = urllib.request.Request(full_url, headers=headers)
+        ctx = _get_ssl_context()
+        with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
+            return json.loads(resp.read().decode('utf-8'))
+    except Exception as url_exc:
+        logger.debug("urllib fetch failed (%s): %s", url, url_exc)
+
+    return None
 
 class LyricsResult(str):
     """
@@ -252,25 +293,24 @@ def fetch_lyrics_sync(title: str, artist: str = "", video_id: str = None, cache_
     def _candidate_score(item):
         """Prefer exact track-name matches and matching artists over fuzzy hits."""
         name = (item.get("trackName") or "").strip().lower()
-        artist = (item.get("artistName") or "").strip().lower()
+        artist_val = (item.get("artistName") or "").strip().lower()
         score = 0
         target = clean_t.lower()
         if name == target:
             score += 5
-        elif target and target in name:
+        elif target and (target in name or name in target):
             score += 2
         if clean_a:
             a_target = clean_a.lower()
-            if a_target and a_target in artist:
+            if a_target and (a_target in artist_val or artist_val in a_target):
                 score += 3
-            elif set(a_target.split()) & set(artist.split()):
+            elif set(a_target.split()) & set(artist_val.split()):
                 score += 1
         if item.get("syncedLyrics"):
             score += 1
         return score
 
-    # 3. Query LRCLIB with structured parameters first. The plain `q=` endpoint
-    #    ranks full video titles very poorly (e.g. "Song - Artist | 8D Audio").
+    # 3. Query LRCLIB with structured parameters first.
     strategies = []
     if clean_t and clean_a:
         strategies.append({"track_name": clean_t, "artist_name": clean_a})
@@ -283,18 +323,12 @@ def fetch_lyrics_sync(title: str, artist: str = "", video_id: str = None, cache_
 
     for params in strategies:
         try:
-            url = "https://lrclib.net/api/search?" + urllib.parse.urlencode(params)
-            req = urllib.request.Request(
-                url,
-                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) KivyMusicApp/2.0"}
-            )
-            with urllib.request.urlopen(req, timeout=6) as resp:
-                data = json.loads(resp.read().decode('utf-8'))
+            data = _http_get_json("https://lrclib.net/api/search", params=params, timeout=6.0)
             if not isinstance(data, list) or not data:
                 continue
             data.sort(key=_candidate_score, reverse=True)
             for item in data:
-                if _candidate_score(item) < 2:
+                if _candidate_score(item) < 1 and "track_name" not in params:
                     continue
                 synced = (item.get("syncedLyrics") or "").strip()
                 plain = (item.get("plainLyrics") or "").strip()
@@ -303,10 +337,10 @@ def fetch_lyrics_sync(title: str, artist: str = "", video_id: str = None, cache_
                         plain = strip_lrc_tags(synced)
                     if video_id:
                         save_cached_lyrics(video_id, plain, synced, cache_dir)
-                    logger.debug(
-                        "Lyrics found: %s - %s (query=%s, score=%d)",
+                    logger.info(
+                        "Lyrics found via LRCLIB: %s - %s (query=%s, score=%d, synced=%s)",
                         item.get("trackName"), item.get("artistName"), params,
-                        _candidate_score(item),
+                        _candidate_score(item), bool(synced),
                     )
                     return LyricsResult(plain=plain, synced=synced)
         except Exception as exc:
@@ -317,19 +351,16 @@ def fetch_lyrics_sync(title: str, artist: str = "", video_id: str = None, cache_
     if clean_t and clean_a:
         try:
             url_ovh = f"https://api.lyrics.ovh/v1/{urllib.parse.quote(clean_a)}/{urllib.parse.quote(clean_t)}"
-            req_ovh = urllib.request.Request(
-                url_ovh,
-                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) KivyMusicApp/2.0"}
-            )
-            with urllib.request.urlopen(req_ovh, timeout=5) as resp:
-                data = json.loads(resp.read().decode('utf-8'))
-                lyrics_ovh = (data.get("lyrics") or "").strip()
+            data_ovh = _http_get_json(url_ovh, timeout=5.0)
+            if isinstance(data_ovh, dict):
+                lyrics_ovh = (data_ovh.get("lyrics") or "").strip()
                 if lyrics_ovh and len(lyrics_ovh) > 20:
                     if video_id:
                         save_cached_lyrics(video_id, lyrics_ovh, None, cache_dir)
+                    logger.info("Lyrics found via Lyrics.ovh for %s - %s", clean_t, clean_a)
                     return LyricsResult(plain=lyrics_ovh, synced="")
-        except Exception:
-            pass
+        except Exception as ovh_exc:
+            logger.debug("Lyrics.ovh query failed: %s", ovh_exc)
 
     logger.debug("No lyrics found for title=%r artist=%r", title, artist)
     return LyricsResult(plain="No lyrics found for this track.", synced="")

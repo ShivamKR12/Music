@@ -262,6 +262,13 @@ class SettingsCoordinator:
 
     def show_audio_quality_dialog(self) -> None:
         app = self.app
+        if hasattr(app, "quality_dialog") and app.quality_dialog:
+            try:
+                app.quality_dialog.dismiss()
+            except Exception:
+                pass
+            app.quality_dialog = None
+
         options = [
             ("Low (96kbps)", "Data saver"),
             ("Normal (160kbps)", "Standard quality"),
@@ -274,7 +281,11 @@ class SettingsCoordinator:
                 app.selected_audio_quality = t
                 set_setting("selected_audio_quality", app.selected_audio_quality)
                 if hasattr(app, "quality_dialog") and app.quality_dialog:
-                    app.quality_dialog.dismiss()
+                    try:
+                        app.quality_dialog.dismiss()
+                    except Exception:
+                        pass
+                    app.quality_dialog = None
 
             item = MDListItem(
                 MDListItemHeadlineText(text=title),
@@ -289,7 +300,7 @@ class SettingsCoordinator:
             MDDialogHeadlineText(text="Select Audio Quality"),
             MDDialogContentContainer(list_container, orientation="vertical"),
             MDDialogButtonContainer(
-                MDButton(MDButtonText(text="CANCEL"), style="text", on_release=lambda x: app.quality_dialog.dismiss()),
+                MDButton(MDButtonText(text="CANCEL"), style="text", on_release=lambda x: app.quality_dialog.dismiss() if getattr(app, "quality_dialog", None) else None),
             ),
         )
         app.quality_dialog.open()

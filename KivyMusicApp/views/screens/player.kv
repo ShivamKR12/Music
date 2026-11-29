@@ -281,7 +281,7 @@
                             pos_hint: {"center_y": .5}
                             theme_icon_color: "Custom"
                             icon_color: [1, 1, 1, 0.85]
-                            on_release: app.show_toast(f"Audio Quality: {app.selected_audio_quality.upper()} • High Fidelity")
+                            on_release: app.show_audio_quality_dialog()
 
                         MDIconButton:
                             icon: "format-quote-close"

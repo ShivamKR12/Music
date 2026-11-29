@@ -201,6 +201,14 @@ class MusicApp(MDApp):
     mini_player_visible = BooleanProperty(False)
     mini_player_dismissed = BooleanProperty(False)
     selected_audio_quality = StringProperty("High (320kbps)")
+    
+    @property
+    def audio_quality(self) -> str:
+        return self.selected_audio_quality
+
+    @audio_quality.setter
+    def audio_quality(self, val: str) -> None:
+        self.selected_audio_quality = val
     show_ai_songs = BooleanProperty(False)
     selected_eq_profile = StringProperty("Flat")
     active_playlist_name = StringProperty("Favorites")
