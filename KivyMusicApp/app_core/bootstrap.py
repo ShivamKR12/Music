@@ -122,7 +122,12 @@ def resolve_and_register_system_fonts():
         except Exception as e:
             kivy_logger.warning("Font: Registration error for unicode font: %s", e)
 
-    return resolved_default or resolved_unicode, "AppUnicodeFont" if resolved_unicode else DEFAULT_FONT
+    # Return "Roboto" as the resolved font name so all KivyMD labels use the
+    # Latin-complete Roboto-Regular.ttf as their primary font. AppUnicodeFont is
+    # registered separately and can be used explicitly for Devanagari/CJK labels
+    # if needed, but must NOT be set globally because NotoSansDevanagari-VF.ttf
+    # lacks Latin glyphs and renders English text as tofu on Samsung devices.
+    return resolved_default or resolved_unicode, "Roboto"
 
 
 class AppBootstrap:
@@ -225,11 +230,12 @@ class AppBootstrap:
         self.refresh_home_header_texture()
         self.refresh_player_background_texture()
 
-        if app.resolved_unicode_font_name:
-            for cat in app.theme_cls.font_styles:
-                if cat != "Icon":
-                    for role in app.theme_cls.font_styles[cat]:
-                        app.theme_cls.font_styles[cat][role]["font-name"] = app.resolved_unicode_font_name
+        # NOTE: Do NOT override font_styles with AppUnicodeFont here.
+        # NotoSansDevanagari-VF.ttf lacks Latin glyphs and causes all English
+        # text to render as tofu squares on Samsung devices. KivyMD's default
+        # "Roboto" font (which we register to /system/fonts/Roboto-Regular.ttf)
+        # correctly renders all Latin/Cyrillic text. Hindi/Devanagari text will
+        # fall back gracefully once a bundled NotoSans font is added.
 
         # Register KivyMD 2.0 internal KV rules and custom screens/components before loading main.kv
         from kivymd.uix.bottomsheet import (  # noqa: F401
