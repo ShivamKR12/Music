@@ -38,12 +38,21 @@ class TouchBlockingFabButton(MDFabButton):
             return True
         return super().on_touch_down(touch)
 
+    def on_touch_up(self, touch):
+        if self.collide_point(*touch.pos) and not self.disabled:
+            super().on_touch_up(touch)
+            return True
+        return super().on_touch_up(touch)
+
 
 Factory.register("TouchBlockingFabButton", cls=TouchBlockingFabButton)
 
 
 class RoundedSettingsItem(MDListItem):
     """Settings row whose ripple follows the card's rounded top/bottom corners."""
+
+    def on_parent(self, *args):
+        Clock.schedule_once(lambda dt: self._sync_rounded_radius(), 0)
 
     def _sync_rounded_radius(self):
         parent = self.parent
@@ -362,7 +371,7 @@ class EmbeddedRecycleView(RecycleView):
     """
     RecycleView embedded inside a parent vertical ScrollView.
     - Seamlessly yields vertical and horizontal scroll gestures to parent scroll containers.
-    - Preserves child touch dispatching (item click and ripple effects).
+    - Preserves child touch dispatching (item click and ripple effects) without letting ScrollView grab touches.
     - Prevents scrolling lockups and snapping-back glitches in nested layouts.
     """
     def __init__(self, **kwargs):
@@ -381,15 +390,28 @@ class EmbeddedRecycleView(RecycleView):
             p = p.parent
         if not self.collide_point(*touch.pos):
             return False
-        return super().on_touch_down(touch)
+        for child in self.children[:]:
+            if child.dispatch('on_touch_down', touch):
+                return True
+        return False
+
+    def on_touch_move(self, touch):
+        if not self.collide_point(*touch.pos):
+            return False
+        for child in self.children[:]:
+            if child.dispatch('on_touch_move', touch):
+                return True
+        return False
+
+    def on_touch_up(self, touch):
+        if not self.collide_point(*touch.pos):
+            return False
+        for child in self.children[:]:
+            if child.dispatch('on_touch_up', touch):
+                return True
+        return False
 
     def on_scroll_start(self, touch, check_children=True):
-        pos = getattr(touch, 'pos', None)
-        if pos and not self.collide_point(*pos):
-            return False
-        # Never claim the gesture here: the parent vertical ScrollView must
-        # receive it. Returning False still lets ScrollView dispatch to rows,
-        # so item taps keep working while vertical scrolling stays unlocked.
         return False
 
     def on_scroll_move(self, touch):
@@ -413,6 +435,10 @@ class TrackListItem(RecycleDataViewBehavior, MDListItem):
     source_icon_color = ColorProperty([0.45, 0.45, 0.50, 1.0])
     track_obj = ObjectProperty(None, allownone=True)
     index = NumericProperty(0)
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._swipe_reset()
 
     def _sync_containers(self, *args):
         if "leading_container" in self.ids:
@@ -441,7 +467,7 @@ class TrackListItem(RecycleDataViewBehavior, MDListItem):
         self._swipe_base_color = None
 
     def _restore_swipe_color(self):
-        if self._swipe_base_color is not None:
+        if getattr(self, "_swipe_base_color", None) is not None:
             self.md_bg_color = self._swipe_base_color
         self._swipe_base_color = None
 
@@ -494,13 +520,17 @@ class TrackListItem(RecycleDataViewBehavior, MDListItem):
         return super().on_touch_down(touch)
 
     def on_touch_move(self, touch):
-        if getattr(self, "_swipe_uid", None) == touch.uid and not self._swipe_claimed:
-            dx = touch.x - self._swipe_start[0]
-            dy = touch.y - self._swipe_start[1]
+        uid = getattr(self, "_swipe_uid", None)
+        claimed = bool(getattr(self, "_swipe_claimed", False))
+        start = getattr(self, "_swipe_start", None)
+        if uid == touch.uid and not claimed and start is not None:
+            dx = touch.x - start[0]
+            dy = touch.y - start[1]
             if abs(dx) > dp(12) and abs(dx) > abs(dy) * 1.5:
                 self._swipe_claimed = True
-        if self._swipe_claimed:
-            dx = touch.x - self._swipe_start[0]
+                claimed = True
+        if claimed and start is not None:
+            dx = touch.x - start[0]
             self.md_bg_color = (
                 [1, 0.25, 0.5, 0.28] if dx > 0 else [0.30, 0.55, 1.0, 0.28]
             )
@@ -508,13 +538,11 @@ class TrackListItem(RecycleDataViewBehavior, MDListItem):
         return super().on_touch_move(touch)
 
     def on_touch_up(self, touch):
-        claimed = self._swipe_claimed and getattr(self, "_swipe_uid", None) == touch.uid
-        dx = (touch.x - self._swipe_start[0]) if self._swipe_start else 0.0
-        base_color = self._swipe_base_color
-        self._swipe_uid = None
-        self._swipe_start = None
-        self._swipe_claimed = False
-        self._swipe_base_color = None
+        claimed = bool(getattr(self, "_swipe_claimed", False)) and getattr(self, "_swipe_uid", None) == touch.uid
+        start = getattr(self, "_swipe_start", None)
+        dx = (touch.x - start[0]) if start else 0.0
+        base_color = getattr(self, "_swipe_base_color", None)
+        self._swipe_reset()
         if claimed:
             if base_color is not None:
                 self.md_bg_color = base_color
@@ -705,6 +733,16 @@ class QuickPicksItem(MDCard):
         app = MDApp.get_running_app()
         if getattr(self, "track_obj", None):
             app.play_selected_track(self.track_obj)
+        elif hasattr(app, "playlist_model") and app.playlist_model.tracks:
+            matched = None
+            if self.title:
+                norm_title = self.title.strip().lower()
+                for t in app.playlist_model.tracks:
+                    if t.title.strip().lower() == norm_title:
+                        matched = t
+                        break
+            if matched:
+                app.play_selected_track(matched)
 
 Factory.register('QuickPicksItem', cls=QuickPicksItem)
 
@@ -735,12 +773,14 @@ Builder.load_string('''
 
     MDListItemHeadlineText:
         text: root.title
+        font_name: app.resolved_unicode_font_name
 
     MDListItemSupportingText:
         text: root.artist
+        font_name: app.resolved_unicode_font_name
 
     MDListItemTrailingIcon:
-        icon: root.source_icon if root.source_icon else "blank"
+        icon: root.source_icon if root.source_icon else ""
         theme_icon_color: "Custom" if root.source_icon else "Primary"
         icon_color: root.source_icon_color if root.source_icon else app.theme_cls.onSurfaceVariantColor
         opacity: 1 if root.source_icon else 0

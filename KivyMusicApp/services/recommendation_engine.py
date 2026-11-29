@@ -485,6 +485,15 @@ class DynamicRecommendationEngine:
         all_lib = get_all_tracks()
 
         def _rank_shelf(candidates: List[Dict[str, Any]], mode: str) -> List[Dict[str, Any]]:
+            inc_ai = False
+            try:
+                from kivymd.app import MDApp
+                from utils.content_filters import filter_tracks
+                app = MDApp.get_running_app()
+                inc_ai = bool(getattr(app, "show_ai_songs", False)) if app else False
+                candidates = filter_tracks(candidates, include_ai=inc_ai, filter_non_music=True)
+            except Exception:
+                pass
             ranked = rank_and_deduplicate_tracks(
                 candidates,
                 listener=listener,
@@ -501,6 +510,11 @@ class DynamicRecommendationEngine:
                     t for t in all_lib
                     if t.get("video_id") not in seen_ids and canonical_track_key(t) not in seen_keys
                 ]
+                try:
+                    from utils.content_filters import filter_tracks
+                    fallback_extra = filter_tracks(fallback_extra, include_ai=inc_ai, filter_non_music=True)
+                except Exception:
+                    pass
                 ranked.extend(
                     rank_and_deduplicate_tracks(
                         fallback_extra,

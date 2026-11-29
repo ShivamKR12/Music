@@ -18,18 +18,21 @@
                 style: "filled"
                 theme_bg_color: "Custom"
                 radius: [dp(28)]
+                ripple_behavior: False
                 md_bg_color: app.theme_cls.surfaceContainerHighColor
                 size_hint_x: 1
                 size_hint_y: None
                 height: "56dp"
                 MDBoxLayout:
-                    padding: ["4dp", "0dp", "4dp", "0dp"]
+                    padding: ["12dp", "0dp", "8dp", "0dp"]
+                    spacing: "4dp"
                     MDTextField:
                         id: search_input
                         mode: "filled"
                         size_hint: 1, None
                         height: "56dp"
                         radius: [dp(28)]
+                        active_line: False
                         fill_color_normal: 0, 0, 0, 0
                         fill_color_focus: 0, 0, 0, 0
                         line_color_normal: 0, 0, 0, 0
@@ -43,6 +46,8 @@
                     MDIconButton:
                         id: search_clear_btn
                         icon: "close"
+                        size_hint: None, None
+                        size: "40dp", "40dp"
                         pos_hint: {"center_y": .5}
                         opacity: 1 if search_input.text else 0
                         disabled: not bool(search_input.text)

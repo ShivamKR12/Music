@@ -41,13 +41,15 @@ def resolve_and_register_system_fonts():
     ]
 
     if platform == "android":
-        candidates.extend([
+        candidates = [
+            "/system/fonts/SECFallback.ttf",
+            "/system/fonts/NotoSansDevanagari-VF.ttf",
+            "/system/fonts/NotoSansDevanagari-Regular.ttf",
+            "/system/fonts/DroidSansFallback.ttf",
+            "/system/fonts/NotoSansGurmukhi-Regular.ttf",
             "/system/fonts/NotoSans-Regular.ttf",
             "/system/fonts/Roboto-Regular.ttf",
-            "/system/fonts/DroidSansFallback.ttf",
-            "/system/fonts/NotoSansDevanagari-Regular.ttf",
-            "/system/fonts/NotoSansGurmukhi-Regular.ttf",
-        ])
+        ] + candidates
     elif platform == "win":
         windir = os.environ.get("WINDIR", "C:\\Windows")
         candidates.extend([
@@ -269,10 +271,11 @@ class AppBootstrap:
             Clock.schedule_once(lambda dt: app.start_warmup_pipeline(), 0.05)
             return
         sm = app.root.ids.screen_manager
-        if os.environ.get("KIVY_HEADLESS") == "1":
+        if os.environ.get("KIVY_HEADLESS") == "1" or platform == "android":
             app._stage_1_populate_home(0)
             app._stage_2_populate_library_and_history(0)
             app._stage_3_apply_initial_theme(0)
+            app._stage_4_background_tasks(0)
             if sm.has_screen("splash"):
                 sm.get_screen("splash").opacity = 0.0
             app._splash_completed = True

@@ -8,7 +8,12 @@ Clearing the feedback on navigation guarantees a clean slate on every return.
 
 from __future__ import annotations
 
-_RIPPLE_GROUPS = ("circular_ripple_behavior", "rectangular_ripple_behavior")
+_RIPPLE_GROUPS = (
+    "circular_ripple_behavior",
+    "rectangular_ripple_behavior",
+    "m3_ripple_behavior",
+    "state_layer_instruction",
+)
 
 
 def clear_press_feedback(widget) -> None:
@@ -38,6 +43,15 @@ def clear_press_feedback(widget) -> None:
             color = getattr(w, "ripple_color", None)
             if color is not None and len(color) >= 4:
                 w.ripple_color = [color[0], color[1], color[2], 0.0]
+        except Exception:
+            pass
+        try:
+            if hasattr(w, "state_layer_color"):
+                w.state_layer_color = [0, 0, 0, 0]
+            if hasattr(w, "_state"):
+                w._state = 0
+            if hasattr(w, "anim_complete") and callable(w.anim_complete):
+                w.anim_complete()
         except Exception:
             pass
         for canvas in (getattr(w, "canvas", None),):

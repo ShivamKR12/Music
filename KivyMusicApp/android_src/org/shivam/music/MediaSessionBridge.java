@@ -462,6 +462,7 @@ public final class MediaSessionBridge {
             }
             if (artBmp != null) {
                 mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artBmp);
+                mb.putBitmap(MediaMetadata.METADATA_KEY_ART, artBmp);
                 mb.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, artBmp);
             }
             session.setMetadata(mb.build());
@@ -578,6 +579,11 @@ public final class MediaSessionBridge {
             builder.setContentIntent(contentPi);
         }
 
+        int favIcon = resolveDrawable(
+                service,
+                isFavorite ? "ic_favorite_filled" : "ic_favorite_border",
+                android.R.drawable.btn_star_big_on
+        );
         int prevIcon = resolveDrawable(service, "ic_media_prev", android.R.drawable.ic_media_previous);
         int playPauseIcon = resolveDrawable(
                 service,
@@ -585,17 +591,24 @@ public final class MediaSessionBridge {
                 isPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play
         );
         int nextIcon = resolveDrawable(service, "ic_media_next", android.R.drawable.ic_media_next);
+        int shufIcon = resolveDrawable(
+                service,
+                "ic_shuffle",
+                android.R.drawable.ic_menu_sort_by_size
+        );
 
+        builder.addAction(makeAction(service, ACTION_FAVORITE, isFavorite ? "Unlike" : "Like", favIcon, 100));
         builder.addAction(makeAction(service, ACTION_PREV, "Previous", prevIcon, 101));
         builder.addAction(makeAction(service, ACTION_PLAY_PAUSE, isPlaying ? "Pause" : "Play", playPauseIcon, 102));
         builder.addAction(makeAction(service, ACTION_NEXT, "Next", nextIcon, 103));
+        builder.addAction(makeAction(service, ACTION_SHUFFLE, isShuffle ? "Shuffle Off" : "Shuffle On", shufIcon, 104));
 
         MediaSession.Token effectiveToken = (token != null) ? token : sCachedToken;
         Notification.MediaStyle style = new Notification.MediaStyle();
         if (effectiveToken != null) {
             style.setMediaSession(effectiveToken);
         }
-        style.setShowActionsInCompactView(0, 1, 2);
+        style.setShowActionsInCompactView(1, 2, 3);
         builder.setStyle(style);
 
         Log.i(TAG, "buildMediaNotification title=" + safeTitle
