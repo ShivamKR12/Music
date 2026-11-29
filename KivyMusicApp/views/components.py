@@ -10,7 +10,7 @@ from kivymd.uix.chip import MDChip
 from kivymd.uix.label import MDLabel
 from kivymd.uix.button import MDIconButton, MDFabButton
 from kivymd.uix.slider import MDSlider
-from kivymd.uix.scrollview import MDScrollView
+from kivymd.uix.scrollview import MDScrollView, StretchOverScrollStencil
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 from kivy.graphics import Color, Ellipse, Rectangle, Mesh, Line, RoundedRectangle, PushMatrix, PopMatrix, Rotate
@@ -27,6 +27,80 @@ if not hasattr(MDIconButton, "radius"):
     MDIconButton.radius = ListProperty([dp(24)])
 if not hasattr(MDFabButton, "radius"):
     MDFabButton.radius = ListProperty([dp(28)])
+
+
+def _install_touch_feedback_reset(cls):
+    """Reset KivyMD state layers on touch-up and when the finger leaves a row.
+
+    KivyMD's StateLayerBehavior clears pressed state only in `_on_release()`;
+    a grabbed touch that ends off-widget never dispatches that event, which is
+    why highlights stayed lit until a later tap elsewhere.
+    """
+    if getattr(cls, "_kym_feedback_patch", False):
+        return
+    original_up = cls.on_touch_up
+    original_move = cls.on_touch_move
+
+    def on_touch_up(self, touch, *args):
+        result = original_up(self, touch, *args)
+        from utils.interaction_state import reset_transient_feedback
+        reset_transient_feedback(self)
+        return result
+
+    def on_touch_move(self, touch, *args):
+        result = original_move(self, touch, *args)
+        if not self.collide_point(*touch.pos):
+            from utils.interaction_state import reset_transient_feedback
+            reset_transient_feedback(self)
+        return result
+
+    cls.on_touch_up = on_touch_up
+    cls.on_touch_move = on_touch_move
+    if hasattr(cls, "always_release"):
+        cls.always_release = True
+    cls._kym_feedback_patch = True
+
+
+for _feedback_cls in (MDIconButton, MDFabButton, MDListItem, MDCard, MDChip):
+    _install_touch_feedback_reset(_feedback_cls)
+
+
+class PreciseScrollEffect(StretchOverScrollStencil):
+    """Stops scrolling the instant the finger stops (no fling, no stretch)."""
+
+    scroll_friction = 1.0
+    _should_absorb = False
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.friction = 1.0
+        self.min_velocity = 1e9  # never continue after release
+
+    def update_velocity(self, dt):
+        self.velocity = 0
+        return
+
+    def convert_overscroll(self, touch):
+        return  # no rubber-banding past the ends
+
+
+_original_mdscroll_init = MDScrollView.__init__
+
+
+def _precise_mdscroll_init(self, *args, **kwargs):
+    _original_mdscroll_init(self, *args, **kwargs)
+    # KivyMD overwrites `effect_cls` in its own __init__, so swap the live
+    # instances afterwards (property assignment re-binds target_widget).
+    for axis in ("x", "y"):
+        effect = getattr(self, f"effect_{axis}")
+        if not isinstance(effect, PreciseScrollEffect):
+            setattr(self, f"effect_{axis}", PreciseScrollEffect())
+            getattr(self, f"effect_{axis}").scale_axis = axis
+
+
+if not getattr(MDScrollView, "_kym_precise_scroll_patch", False):
+    MDScrollView.__init__ = _precise_mdscroll_init
+    MDScrollView._kym_precise_scroll_patch = True
 
 
 class TouchBlockingFabButton(MDFabButton):
@@ -334,10 +408,10 @@ class DirectionalHorizontalScrollMixin:
         touch.ud[f'{id(self)}_start_pos'] = (touch.x, touch.y)
         touch.ud[f'{id(self)}_locked'] = None
         
-        # Initialize child's own effect
-        super().on_scroll_start(touch, check_children=check_children)
-        # Return False to allow parent vertical scroll container to also initialize its effect_y
-        return False
+        # Keep ScrollView's True result: it must grab the touch and schedule
+        # `_change_touch_mode`, otherwise taps never reach the chips inside.
+        # Vertical-vs-horizontal arbitration happens later in on_scroll_move.
+        return super().on_scroll_start(touch, check_children=check_children)
 
     def on_scroll_move(self, touch):
         start_pos = touch.ud.get(f'{id(self)}_start_pos')
@@ -380,36 +454,29 @@ class EmbeddedRecycleView(RecycleView):
         super().__init__(**kwargs)
 
     def on_touch_down(self, touch):
-        # Ensure touch is strictly inside any ancestor ScrollView viewport
+        # Only reject touches outside an ancestor viewport. Never re-dispatch
+        # manually: Kivy's EventLoop is solely responsible for delivering
+        # move/up to grabbed ButtonBehavior children. Manual dispatch leaves
+        # `touch.grab_current` unset, so `on_release` (and row clicks) never fire.
         p = self.parent
         from kivy.uix.scrollview import ScrollView
         while p:
-            if isinstance(p, ScrollView):
-                if not p.collide_point(*touch.pos):
-                    return False
+            if isinstance(p, ScrollView) and not p.collide_point(*touch.pos):
+                return False
             p = p.parent
         if not self.collide_point(*touch.pos):
             return False
-        for child in self.children[:]:
-            if child.dispatch('on_touch_down', touch):
-                return True
-        return False
+        return super().on_touch_down(touch)
 
     def on_touch_move(self, touch):
-        if not self.collide_point(*touch.pos):
+        if touch.grab_current is not None and touch.grab_current not in self.children:
             return False
-        for child in self.children[:]:
-            if child.dispatch('on_touch_move', touch):
-                return True
-        return False
+        return super().on_touch_move(touch)
 
     def on_touch_up(self, touch):
-        if not self.collide_point(*touch.pos):
+        if touch.grab_current is not None and touch.grab_current not in self.children:
             return False
-        for child in self.children[:]:
-            if child.dispatch('on_touch_up', touch):
-                return True
-        return False
+        return super().on_touch_up(touch)
 
     def on_scroll_start(self, touch, check_children=True):
         return False
@@ -439,6 +506,8 @@ class TrackListItem(RecycleDataViewBehavior, MDListItem):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self._swipe_reset()
+        # A tap released just outside a recycled row must still dispatch on_release.
+        self.always_release = True
 
     def _sync_containers(self, *args):
         if "leading_container" in self.ids:

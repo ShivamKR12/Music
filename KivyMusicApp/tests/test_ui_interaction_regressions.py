@@ -17,8 +17,13 @@ from kivy.input.motionevent import MotionEvent
 from kivymd.app import MDApp
 from main import MusicApp
 from services.lyrics_service import clean_song_title
-from utils.content_filters import filter_tracks, is_ai_generated, is_non_music_video
-from utils.interaction_state import clear_press_feedback
+from utils.content_filters import (
+    filter_tracks,
+    is_ai_generated,
+    is_compilation,
+    is_non_music_video,
+)
+from utils.interaction_state import clear_press_feedback, reset_transient_feedback
 
 
 def check(name, fn):
@@ -38,6 +43,15 @@ def test_content_filters():
     assert [t["title"] for t in filter_tracks([tutorial, ai_song, normal], include_ai=True)] == [
         "My AI Song", "Fairytale"
     ]
+    # Hour-long jukeboxes are not songs and never appear among regular tracks.
+    mix = {
+        "title": "Best of Arijit Singh - Full Album | 3+ Hours Non-Stop",
+        "artist": "Zee Music", "duration": 13314, "media_type": "song",
+    }
+    assert is_compilation(mix)
+    assert mix not in filter_tracks([mix, normal])
+    podcast = {"title": "Episode 1", "artist": "Podcast", "duration": 7200, "media_type": "podcast"}
+    assert not is_compilation(podcast)
 
 
 def test_lyrics_title_cleaning():
@@ -45,8 +59,44 @@ def test_lyrics_title_cleaning():
     assert clean_song_title(title) == "Maati"
 
 
+def test_bundled_unicode_font():
+    import os
+
+    font = os.path.join(ROOT, "fonts", "NotoSansDevanagari.ttf")
+    assert os.path.exists(font) and os.path.getsize(font) > 100_000
+    assert MDApp.get_running_app().resolved_unicode_font_name == "AppUnicodeFont"
+
+
+def test_precise_scroll_effect():
+    from views.components import PreciseScrollEffect
+
+    effect = PreciseScrollEffect()
+    effect.velocity = 1000.0
+    effect.update_velocity(0.05)
+    assert effect.velocity == 0
+    assert effect.friction == 1.0
+
+
+def test_search_provider_and_badges():
+    kv = open(os.path.join(ROOT, "views", "screens", "search.kv"),
+              encoding="utf-8").read()
+    assert "chip_src_spotify" not in kv
+    assert "text: \"JioSaavn\"" in kv
+    src = open(os.path.join(ROOT, "app_core", "search_coordinator.py"),
+               encoding="utf-8").read()
+    assert "320kbps HD" not in src
+    assert 'badge_str = f"JioSaavn •' in src
+
+
+def test_lyrics_tracker_honors_timing_offset():
+    src = open(os.path.join(ROOT, "app_core", "lyrics_coordinator.py"),
+               encoding="utf-8").read()
+    assert "+ getattr(app, \"lyrics_timing_offset\", 0.0))" in src
+
+
 def test_clear_press_feedback():
     from kivymd.uix.button import MDIconButton
+    from kivymd.uix.list import MDListItem
 
     app = MDApp.get_running_app()
     assert app is not None
@@ -57,6 +107,15 @@ def test_clear_press_feedback():
     assert btn.state == "normal"
     assert not btn._doing_ripple
     assert btn._ripple_rad == 0
+
+    btn._state = 0.12
+    btn.state_layer_color = [1, 0, 0, 0.12]
+    reset_transient_feedback(btn)
+    assert btn._state == 0.0
+    assert btn.state_layer_color[3] == 0.0
+
+    assert getattr(MDIconButton, "always_release", False) is True
+    assert getattr(MDListItem, "always_release", False) is True
 
 
 def test_search_debounce():
@@ -98,8 +157,12 @@ def main():
         Clock.tick()
     try:
         print("\n=== UI INTERACTION REGRESSION TESTS ===")
-        check("AI/tutorial content filters", test_content_filters)
+        check("AI/tutorial/compilation content filters", test_content_filters)
         check("lyrics title cleaning for real library titles", test_lyrics_title_cleaning)
+        check("bundled Latin+Devanagari font", test_bundled_unicode_font)
+        check("precise (no-inertia) scroll effect", test_precise_scroll_effect)
+        check("search provider chips and source badges", test_search_provider_and_badges)
+        check("fullscreen lyrics timing offset", test_lyrics_tracker_honors_timing_offset)
         check("stale ripple/press state reset", test_clear_press_feedback)
         check("search suggestions debounced", test_search_debounce)
         check("library FAB consumes its own touch", test_fab_consumes_touch)

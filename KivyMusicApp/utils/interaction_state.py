@@ -13,7 +13,33 @@ _RIPPLE_GROUPS = (
     "rectangular_ripple_behavior",
     "m3_ripple_behavior",
     "state_layer_instruction",
+    "State_layer_instruction",
 )
+
+
+def reset_transient_feedback(widget) -> None:
+    """Clear one widget's pressed state layer without walking its subtree.
+
+    KivyMD's `StateLayerBehavior._on_release()` leaves a hover layer on desktop
+    and can be skipped entirely when a grabbed touch ends outside the widget.
+    Calling this from `on_touch_up` / off-widget `on_touch_move` guarantees the
+    highlight disappears the moment the finger lifts or leaves the control.
+    """
+    if widget is None:
+        return
+    try:
+        widget._state = 0.0
+    except Exception:
+        pass
+    try:
+        widget.state_layer_color = [0, 0, 0, 0]
+    except Exception:
+        pass
+    for attr in ("hovering", "hover_visible"):
+        try:
+            setattr(widget, attr, False)
+        except Exception:
+            pass
 
 
 def clear_press_feedback(widget) -> None:

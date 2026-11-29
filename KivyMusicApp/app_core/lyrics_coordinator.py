@@ -157,7 +157,10 @@ class LyricsCoordinator:
                 return False
             if not getattr(app, "_active_parsed_lyrics", None):
                 return
-            elapsed = getattr(app.player_controller, "current_time", 0.0)
+            # Parsed timestamps already include the user's timing offset, so the
+            # playhead must be shifted by the same amount to stay in sync.
+            elapsed = (getattr(app.player_controller, "current_time", 0.0)
+                       + getattr(app, "lyrics_timing_offset", 0.0))
             idx = find_active_line_index(app._active_parsed_lyrics, elapsed)
             old_idx = getattr(app, "_current_lyric_index", -1)
             if idx != old_idx and 0 <= idx < len(app._lyric_line_widgets):

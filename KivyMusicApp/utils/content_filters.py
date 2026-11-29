@@ -20,6 +20,15 @@ _NON_MUSIC_RE = re.compile(
     r"vlog|unboxing|lecture)\b"
 )
 
+# Long jukeboxes / full-album compilations are not songs. 15 minutes is a
+# generous upper bound for a real track; titles catch shorter mixes too.
+MAX_SONG_SECONDS = 15 * 60
+_COMPILATION_RE = re.compile(
+    r"(?i)\b(full\s+album|jukebox|non[- ]?stop|compilation|greatest\s+hits|"
+    r"top\s+\d+\s+songs|best\s+of|audio\s+mix|mega\s+mix|mixed\s+songs|"
+    r"playlist\s*\(|\d+\+\s*hours?)\b"
+)
+
 
 def _field(track: Any, key: str) -> str:
     if isinstance(track, dict):
@@ -47,15 +56,32 @@ def is_non_music_video(track: Any) -> bool:
     return bool(_NON_MUSIC_RE.search(haystack))
 
 
+def is_compilation(track: Any) -> bool:
+    """True for hour-long jukeboxes / full-album compilations, not real songs."""
+    media_type = _field(track, "media_type").lower()
+    if media_type == "podcast":
+        return False
+    try:
+        duration = float(_field(track, "duration") or 0)
+    except (TypeError, ValueError):
+        duration = 0.0
+    if duration > MAX_SONG_SECONDS:
+        return True
+    return bool(_COMPILATION_RE.search(_field(track, "title")))
+
+
 def filter_tracks(
     tracks: Iterable[Any],
     include_ai: bool = False,
     filter_non_music: bool = True,
+    filter_compilations: bool = True,
 ) -> List[Any]:
-    """Return tracks with tutorials removed and AI songs gated by ``include_ai``."""
+    """Return tracks with tutorials, compilations and (optionally) AI songs removed."""
     result = []
     for track in tracks or []:
         if filter_non_music and is_non_music_video(track):
+            continue
+        if filter_compilations and is_compilation(track):
             continue
         if not include_ai and is_ai_generated(track):
             continue

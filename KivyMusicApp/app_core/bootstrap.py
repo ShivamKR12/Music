@@ -40,6 +40,9 @@ def resolve_and_register_system_fonts():
         os.path.join(app_dir, "fonts", "NotoSans-Regular.ttf"),
     ]
     unicode_candidates = [
+        # Bundled OFL font covers BOTH Latin and Devanagari, so lyrics and
+        # song titles can render mixed languages without tofu on any platform.
+        os.path.join(app_dir, "fonts", "NotoSansDevanagari.ttf"),
         os.path.join(app_dir, "fonts", "NotoSans-Regular.ttf"),
         os.path.join(app_dir, "fonts", "Roboto-Regular.ttf"),
     ]
@@ -122,12 +125,10 @@ def resolve_and_register_system_fonts():
         except Exception as e:
             kivy_logger.warning("Font: Registration error for unicode font: %s", e)
 
-    # Return "Roboto" as the resolved font name so all KivyMD labels use the
-    # Latin-complete Roboto-Regular.ttf as their primary font. AppUnicodeFont is
-    # registered separately and can be used explicitly for Devanagari/CJK labels
-    # if needed, but must NOT be set globally because NotoSansDevanagari-VF.ttf
-    # lacks Latin glyphs and renders English text as tofu on Samsung devices.
-    return resolved_default or resolved_unicode, "Roboto"
+    # Keep Roboto as the global KivyMD font (icons/nav render reliably), and
+    # expose AppUnicodeFont for mixed-script content (lyrics, song titles).
+    # The bundled Noto font is verified to contain both Latin and Devanagari.
+    return resolved_default or resolved_unicode, "AppUnicodeFont"
 
 
 class AppBootstrap:

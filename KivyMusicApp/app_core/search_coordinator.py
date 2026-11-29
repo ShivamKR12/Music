@@ -205,8 +205,8 @@ class SearchCoordinator:
                             "title": t.title,
                             "artist": f"{t.artist} • {t.formatted_duration}",
                             "artwork": t.album_art,
-                            "source_icon": "headphones" if getattr(t, "source", "") == "jiosaavn" else ("spotify" if getattr(t, "source", "") == "spotify" else "youtube"),
-                            "source_icon_color": [0.11, 0.72, 0.33, 1.0] if getattr(t, "source", "") == "spotify" else ([0.90, 0.22, 0.21, 1.0] if getattr(t, "source", "") == "youtube" else [0.35, 0.45, 0.90, 1.0]),
+                            "source_icon": "high-definition-box" if getattr(t, "source", "") == "jiosaavn" else ("spotify" if getattr(t, "source", "") == "spotify" else "youtube"),
+                            "source_icon_color": [0.11, 0.72, 0.33, 1.0] if getattr(t, "source", "") == "spotify" else ([0.90, 0.22, 0.21, 1.0] if getattr(t, "source", "") == "youtube" else [0.15, 0.65, 0.58, 1.0]),
                             "track_obj": t,
                         }
                         for t in local_matches
@@ -376,7 +376,7 @@ class SearchCoordinator:
                     src_icon = "podcast"
                     src_color = [0.62, 0.38, 0.92, 1.0]
                 elif source == "jiosaavn":
-                    badge_str = f"320kbps HD • {artist} • {track_obj.formatted_duration}"
+                    badge_str = f"JioSaavn • {artist} • {track_obj.formatted_duration}"
                     src_icon = "high-definition-box"
                     src_color = [0.15, 0.65, 0.58, 1.0]
                 elif source == "spotify":

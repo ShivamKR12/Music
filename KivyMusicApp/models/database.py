@@ -1380,7 +1380,12 @@ def _apply_content_quality_filter(fn):
         except Exception:
             include_ai = False
         podcast = rows[0].get("media_type") == "podcast"
-        return _filter_tracks(rows, include_ai=include_ai, filter_non_music=not podcast)
+        return _filter_tracks(
+            rows,
+            include_ai=include_ai,
+            filter_non_music=not podcast,
+            filter_compilations=not podcast,
+        )
     return _wrapped
 
 
