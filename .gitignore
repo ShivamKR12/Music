@@ -64,3 +64,21 @@ desktop.ini
 *.db-wal
 *.db-shm
 *.apk
+
+# OpenCode local state — agents/, commands/ and scripts/ MUST stay tracked
+.opencode/sessions/
+.opencode/logs/
+.opencode/*.log
+.opencode/worktrees/
+
+# Local credentials and yt-dlp cookies — never commit
+.env*
+!.env.example
+cookies.txt
+*.cookies
+*.keystore
+*.jks
+telemetry_token.txt
+
+# Buildozer global toolchain copy (CI caches this, do not commit)
+.buildozer_global/
