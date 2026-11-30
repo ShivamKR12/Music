@@ -361,6 +361,10 @@ class AudioEngine:
                 return False
             info = dict(track_info or {"title": os.path.basename(url_or_path), "duration": 0})
             self.cleanup_player()
+            # Install a fresh token so crossfade staging does not inherit the
+            # cancelled event from the previous request.
+            with self.lock:
+                self.cancel_event = threading.Event()
             self._set_main_thread_info(info, url_or_path)
             self._play_file(url_or_path, info, is_completed_local=True)
             return True
@@ -377,6 +381,8 @@ class AudioEngine:
             if track_info:
                 cached_meta.update(track_info)
             self.cleanup_player()
+            with self.lock:
+                self.cancel_event = threading.Event()
             self._set_main_thread_info(cached_meta, cached_audio)
             thumb_path = os.path.join(cache_dir, f"{video_id}.jpg")
             art = cached_meta.get("artwork")
