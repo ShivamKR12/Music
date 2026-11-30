@@ -67,6 +67,14 @@ android.allow_backup = True
 # (bool) If True, then automatically accept SDK license
 android.accept_sdk_license = True
 
+# (bool) Skip SDK/platform update checks on every CI build (toolchain is cached)
+android.skip_update = True
+
+[build-flags]
+# (str) Parallel compilation flags for GitHub runners (4+ cores / 16 GB RAM)
+makeflags = -j4
+ninjaflags = -j4
+
 # (str) Android entry point, default is ok for Kivy-based app
 #android.entrypoint = org.kivy.android.PythonActivity
 

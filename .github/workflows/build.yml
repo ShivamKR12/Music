@@ -8,6 +8,9 @@ on:
 permissions:
   contents: write
 
+env:
+  CCACHE_DIR: ~/.cache/ccache
+
 jobs:
   build-android:
     name: Build for Android
@@ -16,6 +19,12 @@ jobs:
     steps:
     - name: Checkout Repository
       uses: actions/checkout@v4
+
+    - name: Get Date
+      id: get-date
+      run: |
+        echo "date=$(date -u '+%Y%m%d')" >> $GITHUB_OUTPUT
+      shell: bash
 
     - name: Set up Python 3.11
       uses: actions/setup-python@v5
@@ -36,6 +45,9 @@ jobs:
           git zip unzip autoconf libtool pkg-config zlib1g-dev \
           libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev \
           build-essential ccache automake
+        mkdir -p "$CCACHE_DIR"
+        ccache --set-config=max_size=2G
+        ccache --zero-stats || true
 
     - name: Install Buildozer, Cython & pin Pip
       run: |
@@ -49,17 +61,41 @@ jobs:
         ls -la recipes/kivymd
         ls -la recipes/materialshapes
 
-    - name: Cache Buildozer Global Directory (SDK / NDK)
+    # Global SDK/NDK: date-busted daily so a stale toolchain is not reused for
+    # weeks. Local .buildozer: per-run key so each build saves a fresh entry and
+    # restore-keys falls back to the most recent dist/compiled recipes.
+    - name: Cache Buildozer Global (SDK / NDK / platform-tools)
       uses: actions/cache@v4
       with:
         path: ~/.buildozer
-        key: ${{ runner.os }}-buildozer-v2-${{ hashFiles('buildozer.spec', 'recipes/**') }}
+        key: buildozer-global-${{ runner.os }}-${{ steps.get-date.outputs.date }}-${{ hashFiles('buildozer.spec') }}
         restore-keys: |
-          ${{ runner.os }}-buildozer-v2-
+          buildozer-global-${{ runner.os }}-
 
-    - name: Build with Buildozer
+    - name: Cache Buildozer Local (dist / build temp)
+      uses: actions/cache@v4
+      with:
+        path: .buildozer
+        key: ${{ runner.os }}-buildozer-${{ github.run_id }}-${{ hashFiles('buildozer.spec') }}
+        restore-keys: |
+          ${{ runner.os }}-buildozer-
+
+    - name: Cache Compiler Objects (ccache)
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ccache
+        key: ${{ runner.os }}-ccache-v1
+        restore-keys: |
+          ${{ runner.os }}-ccache-
+
+    - name: Build with Buildozer (timed)
+      env:
+        USE_CCACHE: '1'
+        CCACHE_MAXSIZE: 2G
       run: |
-        yes | buildozer -v android debug
+        ccache --show-stats || true
+        time yes | buildozer -v android debug
+        ccache --show-stats || true
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
