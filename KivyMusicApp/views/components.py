@@ -44,6 +44,7 @@ def _install_touch_feedback_reset(cls):
 
     def on_touch_up(self, touch, *args):
         result = original_up(self, touch, *args)
+        self._last_release_time = time.monotonic()
         if getattr(touch, "grab_current", None) is self or (
             self.collide_point(*touch.pos) and not getattr(self, "disabled", False)
         ):

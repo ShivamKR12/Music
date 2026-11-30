@@ -19,19 +19,16 @@ def dispatch_recycled_row_tap(screen, touch, start, recycle_view_ids):
         return False
     if abs(touch.x - start[0]) > dp(10) or abs(touch.y - start[1]) > dp(10):
         return False
-    for rv_id in recycle_view_ids:
-        rv = screen.ids.get(rv_id) if hasattr(screen, "ids") else None
-        if rv is None:
+    candidates = list(screen.walk())
+    for view in candidates:
+        if not hasattr(view, "on_release") or getattr(view, "disabled", False):
             continue
-        for view in rv.walk():
-            if not hasattr(view, "on_release") or not getattr(view, "track_obj", None):
-                continue
-            if not view.collide_point(*start):
-                continue
-            if getattr(view, "_last_release_time", 0.0) >= touch.time_start:
-                return False
-            view.dispatch("on_release")
-            return True
+        if not view.collide_point(*start):
+            continue
+        if getattr(view, "_last_release_time", 0.0) >= touch.time_start:
+            return False  # normal on_release already fired; avoid duplicate
+        view.dispatch("on_release")
+        return True
     return False
 
 
@@ -45,20 +42,7 @@ class SearchScreen(MDScreen):
     pass
 
 class LibraryScreen(MDScreen):
-    def on_touch_down(self, touch):
-        if self.collide_point(*touch.pos):
-            self._row_tap_start = (touch.x, touch.y)
-        return super().on_touch_down(touch)
-
-    def on_touch_up(self, touch):
-        start = getattr(self, "_row_tap_start", None)
-        self._row_tap_start = None
-        result = super().on_touch_up(touch)
-        if dispatch_recycled_row_tap(
-            self, touch, start, ("recently_added_list", "library_list")
-        ):
-            return True
-        return result
+    pass
 
 class SettingsScreen(MDScreen):
     pass
@@ -190,3 +174,27 @@ class EqualizerScreen(MDScreen): pass
 class ListenTogetherScreen(MDScreen): pass
 class AuthScreen(MDScreen): pass
 class FavoritesScreen(MDScreen): pass
+
+
+def _screen_touch_down(self, touch):
+    if self.collide_point(*touch.pos):
+        self._row_tap_start = (touch.x, touch.y)
+    return MDScreen.on_touch_down(self, touch)
+
+
+def _screen_touch_up(self, touch):
+    start = getattr(self, "_row_tap_start", None)
+    self._row_tap_start = None
+    result = MDScreen.on_touch_up(self, touch)
+    if dispatch_recycled_row_tap(self, touch, start):
+        return True
+    return result
+
+
+for _tap_screen in (
+    LibraryScreen, SearchScreen, PlaylistScreen, FavoritesScreen,
+    RecentlyPlayedScreen, AlbumScreen, ArtistScreen, BrowseScreen,
+    PodcastsScreen, MoodScreen, HomeScreen,
+):
+    _tap_screen.on_touch_down = _screen_touch_down
+    _tap_screen.on_touch_up = _screen_touch_up
