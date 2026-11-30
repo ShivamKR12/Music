@@ -39,5 +39,21 @@ Working target: **`KivyMusicApp/`** — a Kivy/KivyMD 2.0 mobile music app (YouT
 - `services/dsp_pipeline.py` must not import `scipy.signal` at module load — it costs ~2.5 s of cold start. Keep heavy DSP imports lazy/optional.
 - After any change, verify according to the 4-tier discipline in `GEMINI.md` §11 & §20–§25 (`tests/run_all_tests.py` covers headless integration & UI geometry; real audio/DSP, extraction, and Android lifecycle require device/runtime verification). `GEMINI.md` §6–§13 defines core UI/thread invariants (no widget/property changes off the main thread — marshal with `Clock.schedule_once`; hidden overlays must be `disabled`, not just transparent; explicit bar heights, no `minimum_height`).
 - `cache/` is the live yt-dlp download cache (`*.mp3`, thumbnails, `*.json`, `.part` files, `.lrc` lyrics) — not app code; the app does real network downloads by design (GEMINI.md §12 forbids mock content).
-- No bundled `fonts/` dir despite the candidate list in `app_core/bootstrap.py` — `resolve_and_register_system_fonts()` falls back to OS fonts (e.g. `segoeui.ttf` on Windows).
+- Bundled `fonts/NotoSansDevanagari.ttf` (OFL) covers Latin + Devanagari and is registered as `AppUnicodeFont` for lyrics/titles; global UI font stays Roboto. Kivy's sdl2 text provider has no Pango fallback, so a single dual-coverage face is required for mixed scripts.
 - Commits follow Conventional Commits with scopes, e.g. `feat(theming):`, `refactor(ui):`, `test(desktop):`.
+- **Research/plan first:** before non-trivial changes, write a short research + plan file under `KivyMusicApp/docs/planning/` and save it. Read vendored API docs (`docs/api/*.md`) and installed library sources; do not guess Kivy/KivyMD APIs.
+
+## Recurring failure patterns — read before touching UI, touch or threading code
+
+These have each caused repeated regressions; treat them as standing engineering rules.
+
+1. **Never manually re-dispatch touches to a grabbed child.** `child.dispatch('on_touch_up', touch)` without `touch.grab_current` set makes `ButtonBehavior.on_release` never fire → dead rows/buttons and stuck highlights. Let Kivy's EventLoop route grabs; use a screen-level fallback if a parent scroll consumes the gesture.
+2. **`on_scroll_start` returning False blocks child taps.** `ScrollView.on_touch_down()` returns early when this event is falsy, so chips/buttons inside never get `on_touch_down`. Return the super result and arbitrate direction later in `on_scroll_move`.
+3. **Do not re-check ancestor `ScrollView.collide_point()` inside a nested RV.** Kivy has already transformed the touch into parent-local coordinates; a second check rejects every tap.
+4. **KivyMD state layers need explicit reset.** Clear `_state`/`state_layer_color` on touch-up and off-widget move; set `always_release=True` so releases outside a widget still dispatch.
+5. **KivyMD filled `MDTextField` ignores custom fill colours while `theme_bg_color == "Primary"`** and always draws square bottom corners. Use `theme_bg_color: "Custom"` for pill-shaped search fields.
+6. **Global font changes flip-flop tofu.** Roboto-only fixes English but breaks Hindi; Devanagari-only font breaks English. Use one verified dual-coverage face for mixed-script labels, not a global override.
+7. **Lazy imports need explicit warm-up in benchmarks.** Lazy `scipy.signal` saved ~2.5 s startup but made DSP telemetry measure the slow fallback; the telemetry suite must warm SciPy first.
+8. **Headless geometry ≠ device proof.** Real device taps, glyphs, ripple reset, scroll feel and frame pacing require `adb` screenshots/logcat; never mark them Verified from headless passes.
+9. **Buildozer debug signing key changes when `buildozer.spec` changes.** Device reinstalls need a full `pm uninstall` (not `-k`) to avoid `INSTALL_FAILED_UPDATE_INCOMPATIBLE`.
+10. **Prefer one consolidated device pass over repeated APK builds.** Build only for deterministic, user-visible blockers; batch all screenshot/logcat checks into a single run and save them to the review package.

@@ -21,7 +21,7 @@ Status uses `GEMINI.md` §20–§25 tiers. Headless passes prove logic/routing o
 ## Test tiers
 
 - **Unit / headless:** `tests/test_ui_interaction_regressions.py` extended with compilation filtering, font, scroll, badge, provider and tracker checks; all pass. `test_simpmusic_ui_ux_parity.py`, `test_lyrics_engine_and_math.py` pass.
-- **Integration / headless:** full 25-suite battery **25/25 PASSED in 233.15 s**, zero crashes or regressions (`tests/run_all_tests.py`, 2026-11-30). DB-backed suites now load 331 regular tracks (compilations/AI/tutorials filtered).
+- **Integration / headless:** full 25-suite battery **25/25 PASSED** (233.15 s, 200.55 s, 228.03 s and finally **177.11 s** after the screen-level tap fallback), zero crashes or regressions (`tests/run_all_tests.py`, 2026-11-30). DB-backed suites load 331 regular tracks (compilations/AI/tutorials filtered).
 - **Device:** SM-A176B was disconnected during this pass. No new APK has been installed/tested yet. Build tag `v0.1.9` is prepared; release APK must be downloaded and probed after the phone reconnects.
 - **Performance:** no benchmark change expected from these fixes (font asset adds ~642 KB to APK). Previous startup record `raw_new_20261127_POST_INTERACTION_20261127.json` remains valid.
 
