@@ -376,9 +376,11 @@ def canonical_track_key(track_dict: Dict[str, Any]) -> str:
     Canonical deduplication key uniting identical songs across Spotify, JioSaavn,
     YouTube, and local filesystem copies.
     """
-    title = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", str(track_dict.get("title") or "")).lower()
-    title_norm = re.sub(r"[^a-z0-9]", "", title)
-    artist = re.sub(r"[^a-z0-9]", "", str(track_dict.get("artist") or "").lower().split(",")[0])
+    from utils.text_normalization import normalize_text
+
+    title = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", str(track_dict.get("title") or ""))
+    title_norm = normalize_text(title)
+    artist = normalize_text(str(track_dict.get("artist") or "").split(",")[0])
     if title_norm and artist:
         return f"ta:{title_norm}:{artist}"
     vid = str(track_dict.get("video_id") or "").strip()

@@ -164,9 +164,8 @@ class MusicProviderRouter:
                 if js_matches:
                     best = js_matches[0]
                     # Simple title resemblance verification
-                    clean_match_title = re.sub(r'[^a-zA-Z0-9]', '', best.get('title', '')).lower()
-                    clean_orig_title = re.sub(r'[^a-zA-Z0-9]', '', title).lower()
-                    if clean_orig_title in clean_match_title or clean_match_title in clean_orig_title:
+                    from utils.text_normalization import titles_match
+                    if titles_match(title, best.get('title', '')):
                         if best.get("stream_url"):
                             return {
                                 "url": best["stream_url"],

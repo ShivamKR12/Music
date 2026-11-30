@@ -650,7 +650,8 @@ class YouTubeExtractor:
             "logger": bridge,
             "socket_timeout": 12,
             "extractor_retries": 1,
-            "nocheckcertificate": True,
+            # TLS verification stays enabled. A broken CA bundle must be fixed
+            # with a proper certifi/CA configuration, never by disabling checks.
         }
         if yt_args:
             opts["extractor_args"] = {"youtube": yt_args}

@@ -260,13 +260,23 @@ class AudioEngine:
             "source": track_dict.get("source", "youtube"),
         }
         if local_path and os.path.exists(local_path) and os.path.isfile(local_path):
-            return self.start_play(local_path, meta, _preserve_token=True)
-
-        # Spawn async worker for cache lookup + stream resolution + playback
-        with self.lock:
+            # Cancel any pending remote callback before switching to a local file.
             self.cancel_event.set()
             self.cleanup_player()
+            with self.lock:
+                self.cancel_event = threading.Event()
+            return self.start_play(local_path, meta, _preserve_token=True)
+
+        # Spawn async worker for cache lookup + stream resolution + playback.
+        # NEVER hold `self.lock` while cleanup_player() joins the render thread:
+        # that thread needs the same lock and the UI would stall for the full
+        # 500 ms timeout. Signal cancellation first, tear down outside the lock,
+        # then install a fresh cancellation token for this request.
+        self.cancel_event.set()
+        with self.lock:
             self.loading = True
+        self.cleanup_player()
+        with self.lock:
             self.cancel_event = threading.Event()
             current_cancel = self.cancel_event
 
@@ -315,10 +325,27 @@ class AudioEngine:
         threading.Thread(target=_worker, daemon=True, name="ResolvePlayWorker").start()
         return True
 
+    def _schedule_if_current(self, cancel_event, fn, *args, **kwargs) -> None:
+        """Marshal a playback callback to the UI thread only if still current."""
+        def _run(dt, _fn=fn, _args=args, _kwargs=kwargs):
+            if cancel_event.is_set():
+                return
+            try:
+                _fn(*_args, **_kwargs)
+            except Exception as exc:
+                logger.debug("Cancelled/stale playback callback skipped: %s", redact_sensitive_text(exc))
+
+        Clock.schedule_once(_run, 0)
+
     def start_play(self, url_or_path: str, track_info: Optional[dict] = None, _preserve_token: bool = False) -> bool:
         """Initiate playback for a local file or remote YouTube/HTTP track."""
         if not url_or_path:
             return False
+
+        # A new explicit play request invalidates every callback from the
+        # previous request, including cached and local-file paths.
+        if not _preserve_token:
+            self.cancel_event.set()
 
         if not _preserve_token:
             label = (track_info or {}).get("title") or os.path.basename(str(url_or_path))
@@ -361,11 +388,14 @@ class AudioEngine:
             self._play_file(cached_audio, cached_meta, is_completed_local=True)
             return True
 
-        # 3. Online stream / YouTube download & progressive streaming
+        # 3. Online stream / YouTube download & progressive streaming.
+        # Same rule as resolve_and_play_track: no lock while joining the
+        # render thread.
+        self.cancel_event.set()
         with self.lock:
-            self.cancel_event.set()
-            self.cleanup_player()
             self.loading = True
+        self.cleanup_player()
+        with self.lock:
             self.cancel_event = threading.Event()
             current_cancel = self.cancel_event
 
@@ -519,7 +549,7 @@ class AudioEngine:
                     return
                 clean_info = dict(user_info or {"id": video_id, "title": os.path.basename(target), "duration": 0})
                 Clock.schedule_once(lambda dt: self._set_main_thread_info(clean_info, target), 0)
-                Clock.schedule_once(lambda dt: self._play_file(target, clean_info, is_completed_local=True), 0)
+                self._schedule_if_current(cancel_event, self._play_file, target, clean_info, is_completed_local=True)
                 Clock.schedule_once(lambda dt: self._set_loading(False), 0)
                 return
 
@@ -537,7 +567,7 @@ class AudioEngine:
                 Clock.schedule_once(lambda dt: self._set_main_thread_info(cached_meta, cached_audio), 0)
                 if cached_meta.get("artwork") and os.path.exists(cached_meta["artwork"]) and self.on_artwork_loaded:
                     Clock.schedule_once(lambda dt, a=cached_meta["artwork"]: self.on_artwork_loaded(a), 0)
-                Clock.schedule_once(lambda dt: self._play_file(cached_audio, cached_meta, is_completed_local=True), 0)
+                self._schedule_if_current(cancel_event, self._play_file, cached_audio, cached_meta, is_completed_local=True)
                 Clock.schedule_once(lambda dt: self._set_loading(False), 0)
                 return
 
@@ -622,7 +652,7 @@ class AudioEngine:
 
             # Desktop PCM path: decode directly from signed HTTP stream while BufferManager caches cleanly offline!
             if platform != "android" and DecoderManager.has_ffmpeg():
-                Clock.schedule_once(lambda dt: self._play_file(stream_url, clean_info, is_completed_local=False), 0)
+                self._schedule_if_current(cancel_event, self._play_file, stream_url, clean_info, is_completed_local=False)
                 Clock.schedule_once(lambda dt: self._set_loading(False), 0)
 
                 final_ext = ext if ext in ("m4a", "mp3", "webm", "opus", "ogg") else "m4a"
@@ -654,7 +684,7 @@ class AudioEngine:
                     self._notify_cache_completed(video_id, fpath, clean_info)
                     if not started[0] and not cancel_event.is_set():
                         started[0] = True
-                        Clock.schedule_once(lambda dt: self._play_file(fpath, clean_info, is_completed_local=True), 0)
+                        self._schedule_if_current(cancel_event, self._play_file, fpath, clean_info, is_completed_local=True)
                         Clock.schedule_once(lambda dt: self._set_loading(False), 0)
 
                 def _on_err(msg: str):
@@ -718,7 +748,7 @@ class AudioEngine:
                 Clock.schedule_once(lambda dt: self._set_main_thread_info(cached_meta, target_path), 0)
                 if cached_meta.get("artwork") and os.path.exists(cached_meta["artwork"]) and self.on_artwork_loaded:
                     Clock.schedule_once(lambda dt, a=cached_meta["artwork"]: self.on_artwork_loaded(a), 0)
-                Clock.schedule_once(lambda dt: self._play_file(target_path, cached_meta, is_completed_local=True), 0)
+                self._schedule_if_current(cancel_event, self._play_file, target_path, cached_meta, is_completed_local=True)
                 Clock.schedule_once(lambda dt: self._set_loading(False), 0)
                 return
 
@@ -742,7 +772,7 @@ class AudioEngine:
 
             if platform != "android" and DecoderManager.has_ffmpeg():
                 # Immediate HTTP PCM decode + clean background cache
-                Clock.schedule_once(lambda dt: self._play_file(stream_url, clean_info, is_completed_local=False), 0)
+                self._schedule_if_current(cancel_event, self._play_file, stream_url, clean_info, is_completed_local=False)
                 Clock.schedule_once(lambda dt: self._set_loading(False), 0)
                 self.buffer_manager.download_http_stream(
                     stream_url=stream_url,
@@ -756,7 +786,7 @@ class AudioEngine:
                 def _on_done_and_play(fpath: str, metrics: BufferMetrics):
                     _on_done(fpath, metrics)
                     if not cancel_event.is_set():
-                        Clock.schedule_once(lambda dt: self._play_file(fpath, clean_info, is_completed_local=True), 0)
+                        self._schedule_if_current(cancel_event, self._play_file, fpath, clean_info, is_completed_local=True)
                         Clock.schedule_once(lambda dt: self._set_loading(False), 0)
 
                 def _on_err(msg: str):
