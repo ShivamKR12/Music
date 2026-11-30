@@ -16,7 +16,9 @@
 5. Add `android.skip_update = True` to both spec files.
 6. Keep requirements and `android.archs` unchanged; keep JDK 17 / Python 3.11 setup.
 7. Add a CI timing step (`time buildozer ...`) so each run records build duration in logs.
-8. Validate YAML with a local parser; commit/push; trigger one tag build and compare duration to previous runs (expected ≤2 min warm vs ~15 min cold).
+8. Apply further GHA levers: `concurrency` with `cancel-in-progress: true` (only latest push matters), `checkout` with `fetch-depth: 1`, pin `buildozer==1.5.0` and Python 3.11, pre-install `ninja-build` alongside existing deps so Buildozer does not apt-install on its own.
+9. Spec-level: pin `kivymd==2.0.0`, `materialyoucolor==3.0.4`, `yt_dlp==2026.11.23` in `requirements`; pin `p4a.branch = master`. `android.archs = arm64-v8a` and `android.ndk_api = 21` are already minimal; keep `debug` builds for CI. Never run `buildozer clean` in CI.
+10. Validate YAML with a local parser; commit/push; trigger one tag build and compare duration to previous runs (expected ≤2 min warm vs ~15 min cold).
 
 ## Acceptance
 - Cache hit on consecutive tags despite version bumps.

@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: buildozer-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CCACHE_DIR: ~/.cache/ccache
 
@@ -19,6 +23,8 @@ jobs:
     steps:
     - name: Checkout Repository
       uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
 
     - name: Get Date
       id: get-date
@@ -44,7 +50,7 @@ jobs:
         sudo apt-get install -y \
           git zip unzip autoconf libtool pkg-config zlib1g-dev \
           libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev \
-          build-essential ccache automake
+          build-essential ccache automake ninja-build
         mkdir -p "$CCACHE_DIR"
         ccache --set-config=max_size=2G
         ccache --zero-stats || true
@@ -52,7 +58,7 @@ jobs:
     - name: Install Buildozer, Cython & pin Pip
       run: |
         python -m pip install --upgrade "pip<25.0" setuptools wheel
-        python -m pip install "cython<3.0" buildozer
+        python -m pip install "cython<3.0" buildozer==1.5.0
 
     - name: Verify buildozer.spec and Recipes
       run: |

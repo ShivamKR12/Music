@@ -27,7 +27,8 @@ version = 0.1.15
 # (list) Application requirements
 # Pinned to exact system-validated versions to prevent PyPI dependency resolution conflicts
 # kivymd is built via local recipe (without materialshapes/pycairo)
-requirements = python3,kivy==2.3.1,kivymd,materialyoucolor,asynckivy==0.6.4,pillow==11.2.1,requests==2.32.5,urllib3==2.5.0,yt_dlp,pyjnius,openssl,sqlite3,android
+requirements = python3,kivy==2.3.1,kivymd==2.0.0,materialyoucolor==3.0.4,asynckivy==0.6.4,pillow==11.2.1,requests==2.32.5,urllib3==2.5.0,yt_dlp==2026.11.23,pyjnius,openssl,sqlite3,android
+p4a.branch = master
 
 # (str) The directory in which python-for-android should look for your own build recipes
 p4a.local_recipes = ./recipes
