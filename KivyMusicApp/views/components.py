@@ -454,16 +454,12 @@ class EmbeddedRecycleView(RecycleView):
         super().__init__(**kwargs)
 
     def on_touch_down(self, touch):
-        # Only reject touches outside an ancestor viewport. Never re-dispatch
-        # manually: Kivy's EventLoop is solely responsible for delivering
-        # move/up to grabbed ButtonBehavior children. Manual dispatch leaves
-        # `touch.grab_current` unset, so `on_release` (and row clicks) never fire.
-        p = self.parent
-        from kivy.uix.scrollview import ScrollView
-        while p:
-            if isinstance(p, ScrollView) and not p.collide_point(*touch.pos):
-                return False
-            p = p.parent
+        # Do NOT re-check ancestor ScrollView bounds here: Kivy has already
+        # transformed the touch into the parent's local coordinates before
+        # `simulate_touch_down()` reaches this widget, so a second collide
+        # check against the ancestor rejects every row tap. Manual dispatch is
+        # also forbidden — it leaves `touch.grab_current` unset and therefore
+        # `ButtonBehavior.on_release` never fires.
         if not self.collide_point(*touch.pos):
             return False
         return super().on_touch_down(touch)
