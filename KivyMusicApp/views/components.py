@@ -491,7 +491,6 @@ class EmbeddedRecycleView(RecycleView):
                     continue
                 if getattr(view, "_last_release_time", 0.0) >= touch.time_start:
                     return handled  # already fired through normal ButtonBehavior
-                print("ROWFALLBACK", getattr(view, "title", ""), pos)
                 view.dispatch("on_release")
                 return True
         return handled
