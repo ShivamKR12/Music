@@ -2,6 +2,7 @@ import os
 import math
 import random
 import threading
+import time
 from kivy.lang import Builder
 from kivy.properties import StringProperty, ObjectProperty, BooleanProperty, ColorProperty, NumericProperty, ListProperty
 from kivymd.uix.list import MDListItem, MDListItemTrailingCheckbox
@@ -452,6 +453,7 @@ class EmbeddedRecycleView(RecycleView):
         kwargs.setdefault('do_scroll_x', False)
         kwargs.setdefault('do_scroll_y', False)
         super().__init__(**kwargs)
+        self._tap_starts = {}
 
     def on_touch_down(self, touch):
         # Do NOT re-check ancestor ScrollView bounds here: Kivy has already
@@ -462,17 +464,35 @@ class EmbeddedRecycleView(RecycleView):
         # `ButtonBehavior.on_release` never fires.
         if not self.collide_point(*touch.pos):
             return False
+        self._tap_starts[touch.uid] = (touch.x, touch.y)
         return super().on_touch_down(touch)
 
     def on_touch_move(self, touch):
-        if touch.grab_current is not None and touch.grab_current not in self.children:
-            return False
         return super().on_touch_move(touch)
 
     def on_touch_up(self, touch):
-        if touch.grab_current is not None and touch.grab_current not in self.children:
-            return False
-        return super().on_touch_up(touch)
+        start = self._tap_starts.pop(touch.uid, None)
+        handled = super().on_touch_up(touch)
+        if start is None:
+            return handled
+        dx = touch.x - start[0]
+        dy = touch.y - start[1]
+        if abs(dx) > dp(10) or abs(dy) > dp(10):
+            return handled  # a scroll, not a tap
+        # The parent ScrollView can consume the whole gesture before giving it
+        # to a recycled row. If no row dispatched on_release itself, do it now.
+        for view in self.walk():
+            if not hasattr(view, "on_release"):
+                continue
+            if not getattr(view, "track_obj", None):
+                continue
+            if not view.collide_point(*start):
+                continue
+            if getattr(view, "_last_release_time", 0.0) >= touch.time_start:
+                return handled  # already fired through normal ButtonBehavior
+            view.dispatch("on_release")
+            return True
+        return handled
 
     def on_scroll_start(self, touch, check_children=True):
         return False
@@ -620,6 +640,7 @@ class TrackListItem(RecycleDataViewBehavior, MDListItem):
         from kivymd.app import MDApp
         from utils import haptics
 
+        self._last_release_time = time.monotonic()
         haptics.tick()
         app = MDApp.get_running_app()
         if self.track_obj:
