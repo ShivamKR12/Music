@@ -481,17 +481,19 @@ class EmbeddedRecycleView(RecycleView):
             return handled  # a scroll, not a tap
         # The parent ScrollView can consume the whole gesture before giving it
         # to a recycled row. If no row dispatched on_release itself, do it now.
-        for view in self.walk():
-            if not hasattr(view, "on_release"):
-                continue
-            if not getattr(view, "track_obj", None):
-                continue
-            if not view.collide_point(*start):
-                continue
-            if getattr(view, "_last_release_time", 0.0) >= touch.time_start:
-                return handled  # already fired through normal ButtonBehavior
-            view.dispatch("on_release")
-            return True
+        # Touch coordinates may be window- or parent-local depending on which
+        # path delivered the event, so try both the release and press positions.
+        for pos in (touch.pos, start):
+            for view in self.walk():
+                if not hasattr(view, "on_release") or not getattr(view, "track_obj", None):
+                    continue
+                if not view.collide_point(*pos):
+                    continue
+                if getattr(view, "_last_release_time", 0.0) >= touch.time_start:
+                    return handled  # already fired through normal ButtonBehavior
+                print("ROWFALLBACK", getattr(view, "title", ""), pos)
+                view.dispatch("on_release")
+                return True
         return handled
 
     def on_scroll_start(self, touch, check_children=True):
