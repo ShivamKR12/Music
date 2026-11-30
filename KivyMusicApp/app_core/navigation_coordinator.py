@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from services.activity_telemetry import get_activity_telemetry
 from services.logger import app_logger
 from utils.interaction_state import clear_press_feedback
 
@@ -28,6 +29,13 @@ class NavigationCoordinator:
                     return
             if sm.has_screen(screen_name) and sm.current != screen_name:
                 old_screen = sm.current
+                get_activity_telemetry().record(
+                    "app_action", "screen_navigate", trace_id=get_activity_telemetry().start_trace(
+                        f"nav:{old_screen}->{screen_name}"
+                    ),
+                    attrs={"from": old_screen, "to": screen_name},
+                    origin="app_core/navigation_coordinator.py:switch_screen",
+                )
                 # Never let a pressed/rippling control survive the transition.
                 clear_press_feedback(sm.get_screen(old_screen))
                 app.screen_history.append(old_screen)

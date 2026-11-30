@@ -210,6 +210,9 @@ class MusicApp(MDApp):
         if self.selected_audio_quality != value:
             self.selected_audio_quality = value
     show_ai_songs = BooleanProperty(False)
+    telemetry_enabled = BooleanProperty(True)
+    telemetry_http_enabled = BooleanProperty(True)
+    telemetry_port = NumericProperty(8765)
     selected_eq_profile = StringProperty("Flat")
     active_playlist_name = StringProperty("Favorites")
     active_playlist_artwork = StringProperty("album_art2.png")
@@ -365,6 +368,8 @@ class MusicApp(MDApp):
     def toggle_animated_bg(self, is_enabled=None): return self.settings_coord.toggle_animated_bg(is_enabled)
     def toggle_sponsorblock(self): return self.settings_coord.toggle_sponsorblock()
     def toggle_show_ai_songs(self): return self.settings_coord.toggle_show_ai_songs()
+    def toggle_telemetry(self): return self.settings_coord.toggle_telemetry()
+    def toggle_telemetry_http(self): return self.settings_coord.toggle_telemetry_http()
     def set_sponsorblock_enabled(self, is_enabled: bool): return self.settings_coord.set_sponsorblock_enabled(is_enabled)
     def toggle_discord_rpc(self): return self.settings_coord.toggle_discord_rpc()
     def show_crossfade_dialog(self): return self.settings_coord.show_crossfade_dialog()

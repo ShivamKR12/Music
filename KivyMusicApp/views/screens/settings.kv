@@ -378,6 +378,33 @@
                             icon: "chevron-right"
                     SettingDivider:
                     RoundedSettingsItem:
+                        on_release: app.toggle_telemetry()
+                        MDListItemLeadingIcon:
+                            icon: "chart-line"
+                            theme_icon_color: "Custom"
+                            icon_color: app.theme_cls.primaryColor
+                        MDListItemHeadlineText:
+                            text: "Activity & Performance Telemetry"
+                        MDListItemSupportingText:
+                            text: "Record actions, metrics and traces to a shareable file"
+                        PassiveTrailingCheckbox:
+                            id: telemetry_checkbox
+                            active: app.telemetry_enabled
+                    SettingDivider:
+                    RoundedSettingsItem:
+                        on_release: app.toggle_telemetry_http()
+                        MDListItemLeadingIcon:
+                            icon: "lan-connect"
+                            theme_icon_color: "Custom"
+                            icon_color: app.theme_cls.primaryColor
+                        MDListItemHeadlineText:
+                            text: "Telemetry Sharing (Wi-Fi / ADB)"
+                        MDListItemSupportingText:
+                            text: "Token-protected HTTP export on port 8765"
+                        PassiveTrailingCheckbox:
+                            id: telemetry_http_checkbox
+                            active: app.telemetry_http_enabled
+                    RoundedSettingsItem:
                         on_release: app.show_logs_dialog()
                         MDListItemLeadingIcon:
                             icon: "text-box-search-outline"

@@ -105,6 +105,31 @@ class SettingsCoordinator:
             "AI songs shown" if app.show_ai_songs else "AI songs hidden from recommendations"
         )
 
+    def toggle_telemetry(self) -> None:
+        """Enable/disable structured activity+metric+trace capture."""
+        app = self.app
+        app.telemetry_enabled = not bool(getattr(app, "telemetry_enabled", True))
+        set_setting("telemetry_enabled", str(app.telemetry_enabled))
+        from services.activity_telemetry import get_activity_telemetry
+        get_activity_telemetry().set_enabled(app.telemetry_enabled)
+        app.show_toast("Telemetry ON" if app.telemetry_enabled else "Telemetry OFF")
+
+    def toggle_telemetry_http(self) -> None:
+        """Enable/disable the token-protected LAN/ADB export endpoint."""
+        app = self.app
+        app.telemetry_http_enabled = not bool(getattr(app, "telemetry_http_enabled", True))
+        set_setting("telemetry_http_enabled", str(app.telemetry_http_enabled))
+        from services.activity_telemetry import get_activity_telemetry
+        get_activity_telemetry().set_http_enabled(app.telemetry_http_enabled)
+        server = getattr(app, "_telemetry_http", None)
+        if app.telemetry_http_enabled and server is not None:
+            server.start()
+        elif not app.telemetry_http_enabled and server is not None:
+            server.stop()
+        app.show_toast(
+            "Telemetry sharing ON" if app.telemetry_http_enabled else "Telemetry sharing OFF"
+        )
+
     def toggle_discord_rpc(self) -> None:
         app = self.app
         app.discord_rpc_enabled = not app.discord_rpc_enabled

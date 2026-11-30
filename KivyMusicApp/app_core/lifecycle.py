@@ -7,6 +7,7 @@ from typing import Any
 from kivy.clock import Clock
 
 from models.database import flush_db_writes
+from services.activity_telemetry import get_activity_telemetry
 from services.logger import app_logger
 
 
@@ -55,6 +56,7 @@ class ApplicationLifecycle:
         sync ForegroundService + MediaSession while keeping audio alive (`return True`).
         """
         app = self.app
+        get_activity_telemetry().record("lifecycle", "app_on_pause", origin="app_core/lifecycle.py:on_pause")
         try:
             if hasattr(app, "player_controller") and app.player_controller:
                 pc = app.player_controller
@@ -71,6 +73,7 @@ class ApplicationLifecycle:
     def on_resume(self) -> None:
         """Re-synchronize MediaSession and UI player state after returning from background."""
         app = self.app
+        get_activity_telemetry().record("lifecycle", "app_on_resume", origin="app_core/lifecycle.py:on_resume")
         try:
             if hasattr(app, "player_controller") and app.player_controller:
                 pc = app.player_controller
@@ -96,9 +99,17 @@ class ApplicationLifecycle:
     def on_stop(self) -> None:
         """Clean up audio streams, persist session, flush queued SQLite writes, and stop workers."""
         app = self.app
+        get_activity_telemetry().record("lifecycle", "app_on_stop", origin="app_core/lifecycle.py:on_stop")
         try:
             Clock.unschedule(app._telemetry_sample_frame)
             Clock.unschedule(app._telemetry_sample_memory)
+            if getattr(app, "_telemetry_metric_event", None):
+                app._telemetry_metric_event.cancel()
+        except Exception:
+            pass
+        try:
+            if getattr(app, "_telemetry_http", None):
+                app._telemetry_http.stop()
         except Exception:
             pass
         if hasattr(app, "player_controller") and app.player_controller:
@@ -107,3 +118,4 @@ class ApplicationLifecycle:
             flush_db_writes(timeout=3.0)
         except Exception:
             pass
+        get_activity_telemetry().stop()

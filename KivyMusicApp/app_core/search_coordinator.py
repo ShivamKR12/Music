@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import threading
-from typing import Any
+from typing import Any, Optional
 
 from kivy.clock import Clock
 
 from app_core.service_container import resolve_symbol
 from models import database as db_mod
 from models.track_model import TrackModel
+from services.activity_telemetry import get_activity_telemetry
 from services.logger import app_logger
 from utils import media_utils
 from utils.content_filters import filter_tracks
@@ -21,6 +22,8 @@ class SearchCoordinator:
     def __init__(self, app: Any):
         self.app = app
         self._suggest_event = None
+        self._search_trace_id = None
+        self._search_query = ""
 
     def clear_search_input(self) -> None:
         app = self.app
@@ -151,6 +154,12 @@ class SearchCoordinator:
         if not query or not str(query).strip():
             return
         q = str(query).strip()
+        telemetry = get_activity_telemetry()
+        self._search_trace_id = telemetry.start_trace(f"search:{q}")
+        self._search_query = q
+        telemetry.record("app_action", "search_requested", trace_id=self._search_trace_id,
+                         origin="app_core/search_coordinator.py:perform_search",
+                         attrs={"query": q, "provider": getattr(app, "active_search_provider", "all")})
         app.search_state = "results"
         app.search_loading = True
         db_mod.add_search_history_async(q)
@@ -335,8 +344,10 @@ class SearchCoordinator:
         except Exception as e:
             Clock.schedule_once(lambda dt: app._on_search_error(f"Spotify extraction error: {e}"), 0)
 
-    def async_yt_search(self, query: str) -> None:
+    def async_yt_search(self, query: str, trace_id: Optional[str] = None) -> None:
         app = self.app
+        telemetry = get_activity_telemetry()
+        telemetry.bind_trace(trace_id or self._search_trace_id)
         try:
             from services.music_provider_router import MusicProviderRouter
 
@@ -350,6 +361,11 @@ class SearchCoordinator:
 
     def on_search_results(self, entries: list, query: str) -> None:
         app = self.app
+        get_activity_telemetry().child_event(
+            "app_action", "search_completed", parent_id=self._search_trace_id,
+            origin="app_core/search_coordinator.py:on_search_results",
+            attrs={"query": query, "result_count": len(entries)},
+        )
         entries = filter_tracks(
             entries, include_ai=bool(getattr(app, "show_ai_songs", False))
         )

@@ -124,6 +124,15 @@ class AppState:
         saved_ai = get_setting("show_ai_songs", "False")
         app.show_ai_songs = str(saved_ai).lower() in ("true", "1")
 
+        saved_telemetry = get_setting("telemetry_enabled", "True")
+        app.telemetry_enabled = str(saved_telemetry).lower() in ("true", "1")
+        saved_http = get_setting("telemetry_http_enabled", "True")
+        app.telemetry_http_enabled = str(saved_http).lower() in ("true", "1")
+        try:
+            app.telemetry_port = int(get_setting("telemetry_port", "8765"))
+        except Exception:
+            app.telemetry_port = 8765
+
         saved_sponsor = get_setting("sponsorblock_enabled", "True")
         app.sponsorblock_enabled = str(saved_sponsor).lower() in ("true", "1")
 
