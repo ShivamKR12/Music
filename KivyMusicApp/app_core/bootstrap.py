@@ -291,7 +291,7 @@ class AppBootstrap:
         """Start telemetry observers (non-headless) and cooperative splash warmup pipeline."""
         app = self.app
         get_telemetry().record_startup_stage("on_start")
-        from services.activity_telemetry import get_activity_telemetry
+        from services.activity_telemetry import get_activity_telemetry, install_app_action_hook
         from services.telemetry_http import TelemetryHTTPServer
 
         telemetry = get_activity_telemetry()
@@ -307,7 +307,9 @@ class AppBootstrap:
                 telemetry, port=int(getattr(app, "telemetry_port", 8765) or 8765)
             )
             app._telemetry_http.start()
-        telemetry.record("lifecycle", "app_on_start", origin="app_core/bootstrap.py:on_start")
+        app._telemetry_wrapped_actions = install_app_action_hook(app)
+        telemetry.record("lifecycle", "app_on_start", origin="app_core/bootstrap.py:on_start",
+                         attrs={"wrapped_kv_actions": app._telemetry_wrapped_actions})
         get_telemetry().sample_memory(min_interval_seconds=0.0)
         if os.environ.get("KIVY_HEADLESS") != "1" or os.environ.get("KYM_FORCE_TELEMETRY") == "1":
             Clock.schedule_interval(app._telemetry_sample_frame, 0)

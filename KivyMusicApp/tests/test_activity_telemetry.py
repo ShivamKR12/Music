@@ -13,7 +13,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from services.activity_telemetry import ActivityTelemetry
+from services.activity_telemetry import (
+    ActivityTelemetry,
+    get_activity_telemetry,
+    install_app_action_hook,
+)
 from services.telemetry_http import TelemetryHTTPServer
 
 
@@ -89,7 +93,29 @@ def test_http_sharing_endpoints():
         print("[PASS] Token-protected /health, /snapshot, /events, /metrics.csv, /download")
 
 
+def test_app_kv_action_hook():
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as kv_dir:
+        with open(os.path.join(kv_dir, "dummy.kv"), "w", encoding="utf-8") as fh:
+            fh.write("MDIconButton:\n    on_release: app.do_thing()\n")
+
+        class DummyApp:
+            def do_thing(self):
+                return "ok"
+
+        app = DummyApp()
+        telemetry = get_activity_telemetry()
+        telemetry.set_enabled(True)
+        count = install_app_action_hook(app, kv_dir=kv_dir)
+        assert count == 1, count
+        assert app.do_thing() == "ok"
+        assert any(e["name"] == "app.do_thing" for e in telemetry.snapshot(limit=100)["events"])
+        print("[PASS] KV app.<method>() action hook captures explicit actions")
+
+
 if __name__ == "__main__":
     test_events_traces_and_redaction()
     test_http_sharing_endpoints()
+    test_app_kv_action_hook()
     print("ALL UNIFIED TELEMETRY TESTS PASSED")

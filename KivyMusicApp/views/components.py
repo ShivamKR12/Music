@@ -44,6 +44,22 @@ def _install_touch_feedback_reset(cls):
 
     def on_touch_up(self, touch, *args):
         result = original_up(self, touch, *args)
+        if getattr(touch, "grab_current", None) is self or (
+            self.collide_point(*touch.pos) and not getattr(self, "disabled", False)
+        ):
+            try:
+                from services.activity_telemetry import get_activity_telemetry
+
+                get_activity_telemetry().record(
+                    "user_action", f"{type(self).__name__}.tap",
+                    origin=f"views/components.py:{type(self).__name__}.on_touch_up",
+                    attrs={
+                        "widget_id": getattr(self, "id", "") or getattr(self, "text", "") or "",
+                        "class": type(self).__name__,
+                    },
+                )
+            except Exception:
+                pass
         from utils.interaction_state import reset_transient_feedback
         reset_transient_feedback(self)
         return result

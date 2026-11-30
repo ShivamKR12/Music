@@ -22,6 +22,7 @@ import json
 import os
 import sys
 import queue
+import re
 import threading
 import time
 import traceback
@@ -463,6 +464,58 @@ class ActivityTelemetry:
             return out
         except Exception:
             return None
+
+
+_GLOBAL: Optional[ActivityTelemetry] = None
+_GLOBAL_LOCK = threading.Lock()
+
+
+def install_app_action_hook(app: Any, kv_dir: Optional[str] = None) -> int:
+    """Wrap every ``app.<method>()`` KV binding to capture explicit actions.
+
+    Parsing the .kv files avoids wrapping hundreds of unrelated internal
+    methods. High-frequency text/scroll callbacks are skipped deliberately.
+    """
+    import functools
+
+    if kv_dir is None:
+        kv_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "views")
+    names: set[str] = set()
+    try:
+        for root, _dirs, files in os.walk(kv_dir):
+            for filename in files:
+                if not filename.endswith(".kv"):
+                    continue
+                text = open(os.path.join(root, filename), "r", encoding="utf-8", errors="replace").read()
+                names.update(re.findall(r"\bapp\.([A-Za-z_]\w*)\s*\(", text))
+    except Exception:
+        return 0
+
+    wrapped = 0
+    telemetry = get_activity_telemetry()
+    skip_fragments = ("on_text", "on_scroll", "on_touch", "_sample", "_update")
+    for name in sorted(names):
+        if any(frag in name for frag in skip_fragments):
+            continue
+        original = getattr(app, name, None)
+        if not callable(original) or getattr(original, "_telemetry_wrapped", False):
+            continue
+
+        @functools.wraps(original)
+        def wrapper(*args, _name=name, _original=original, **kwargs):
+            telemetry.record(
+                "app_action", f"app.{_name}", origin=f"kv:{_name}",
+                attrs={"method": _name, "args": [str(a)[:80] for a in args[:3]]},
+            )
+            return _original(*args, **kwargs)
+
+        wrapper._telemetry_wrapped = True
+        try:
+            setattr(app, name, wrapper)
+            wrapped += 1
+        except Exception:
+            pass
+    return wrapped
 
 
 _GLOBAL: Optional[ActivityTelemetry] = None
